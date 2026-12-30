@@ -1,0 +1,397 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cast-to-Sonos Sink</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f172a;
+      --card: #1e293b;
+      --border: #334155;
+      --text: #e2e8f0;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --ok: #22c55e;
+      --warn: #f59e0b;
+      --err: #ef4444;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f1f5f9;
+        --card: #ffffff;
+        --border: #cbd5e1;
+        --text: #0f172a;
+        --muted: #475569;
+        --accent: #0284c7;
+        --ok: #16a34a;
+        --warn: #d97706;
+        --err: #dc2626;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 20px;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    .wrap { max-width: 860px; margin: 0 auto; display: grid; gap: 16px; }
+    header { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
+    h1 { margin: 0; font-size: 1.45rem; }
+    h2 { margin: 0 0 12px; font-size: 1.05rem; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px 18px;
+    }
+    .badges { display: flex; flex-wrap: wrap; gap: 8px; }
+    .badge {
+      font-size: 0.78rem;
+      font-weight: 600;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: transparent;
+    }
+    .badge.ok { border-color: var(--ok); color: var(--ok); }
+    .badge.warn { border-color: var(--warn); color: var(--warn); }
+    .badge.err { border-color: var(--err); color: var(--err); }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+    label { display: block; font-size: 0.85rem; color: var(--muted); margin-bottom: 6px; }
+    select, input[type="text"], input[type="url"] {
+      flex: 1 1 260px;
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-size: 0.95rem;
+    }
+    button {
+      padding: 10px 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font-weight: 600;
+      cursor: pointer;
+      background: var(--accent);
+      color: #fff;
+    }
+    button.secondary {
+      background: transparent;
+      border-color: var(--border);
+      color: var(--text);
+    }
+    button.danger {
+      background: var(--err);
+      color: #fff;
+    }
+    .meta-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      gap: 10px;
+      font-size: 0.88rem;
+    }
+    .meta-item { padding: 8px 10px; border-radius: 8px; background: var(--bg); border: 1px solid var(--border); }
+    .meta-label { color: var(--muted); font-size: 0.76rem; }
+    .banner {
+      padding: 10px 12px;
+      border-radius: 8px;
+      border: 1px solid var(--warn);
+      color: var(--warn);
+      font-size: 0.88rem;
+      margin-top: 10px;
+    }
+    .banner.error { border-color: var(--err); color: var(--err); }
+    .banner.ok { border-color: var(--ok); color: var(--ok); }
+    .log {
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      max-height: 260px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+    .log-line { padding: 2px 0; border-bottom: 1px solid rgba(148, 163, 184, 0.12); }
+    .log-line.warning { color: var(--warn); }
+    .log-line.error { color: var(--err); }
+    .muted { color: var(--muted); font-size: 0.85rem; }
+    .hidden { display: none; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1 id="deviceTitle">Cast-to-Sonos Sink</h1>
+        <div class="muted" id="deviceSubtitle">Loading status...</div>
+      </div>
+      <div class="badges">
+        <span class="badge" id="castBadge">Cast: ...</span>
+        <span class="badge" id="mdnsBadge">mDNS: ...</span>
+        <span class="badge" id="certBadge">Cert: ...</span>
+      </div>
+    </header>
+
+    <section class="card">
+      <h2>Target Speaker</h2>
+      <label for="speakerSelect">Stream URLs received over CastV2 will be forwarded to this Home Assistant media player:</label>
+      <div class="row">
+        <select id="speakerSelect">
+          <option value="">Loading speakers...</option>
+        </select>
+        <button id="saveBtn">Save Target</button>
+        <button id="refreshBtn" class="secondary">Refresh</button>
+        <button id="stopBtn" class="danger">Stop</button>
+      </div>
+      <div id="speakerFeedback" class="banner hidden"></div>
+      <div id="speakerMeta" class="meta-grid" style="margin-top: 12px;"></div>
+    </section>
+
+    <section class="card">
+      <h2>Receiver &amp; Certificate</h2>
+      <div class="meta-grid" id="receiverMeta"></div>
+      <div id="certBanner" class="banner hidden"></div>
+    </section>
+
+    <section class="card">
+      <h2>Test Stream Forwarding</h2>
+      <label for="testUrl">Send a direct HTTP(S) audio URL to the selected speaker to verify Sonos playback:</label>
+      <div class="row">
+        <input id="testUrl" type="url" placeholder="https://example.com/stream.mp3">
+        <input id="testTitle" type="text" placeholder="Title (optional)" style="flex: 0 1 180px;">
+        <button id="testBtn">Play Test</button>
+      </div>
+      <div id="testFeedback" class="banner hidden"></div>
+    </section>
+
+    <section class="card">
+      <h2>Live Event Log</h2>
+      <div class="log" id="eventLog">No events yet.</div>
+    </section>
+  </div>
+
+  <script>
+    const els = {
+      title: document.getElementById("deviceTitle"),
+      subtitle: document.getElementById("deviceSubtitle"),
+      castBadge: document.getElementById("castBadge"),
+      mdnsBadge: document.getElementById("mdnsBadge"),
+      certBadge: document.getElementById("certBadge"),
+      speakerSelect: document.getElementById("speakerSelect"),
+      saveBtn: document.getElementById("saveBtn"),
+      refreshBtn: document.getElementById("refreshBtn"),
+      stopBtn: document.getElementById("stopBtn"),
+      speakerFeedback: document.getElementById("speakerFeedback"),
+      speakerMeta: document.getElementById("speakerMeta"),
+      receiverMeta: document.getElementById("receiverMeta"),
+      certBanner: document.getElementById("certBanner"),
+      testUrl: document.getElementById("testUrl"),
+      testTitle: document.getElementById("testTitle"),
+      testBtn: document.getElementById("testBtn"),
+      testFeedback: document.getElementById("testFeedback"),
+      eventLog: document.getElementById("eventLog"),
+    };
+
+    function showBanner(el, msg, kind) {
+      el.textContent = msg;
+      el.className = "banner" + (kind ? " " + kind : "");
+    }
+
+    function hideBanner(el) {
+      el.className = "banner hidden";
+    }
+
+    function metaCard(label, value) {
+      const div = document.createElement("div");
+      div.className = "meta-item";
+      const l = document.createElement("div");
+      l.className = "meta-label";
+      l.textContent = label;
+      const v = document.createElement("div");
+      v.textContent = value;
+      div.appendChild(l);
+      div.appendChild(v);
+      return div;
+    }
+
+    async function loadSpeakers(selectedId) {
+      try {
+        const res = await fetch("api/speakers");
+        const data = await res.json();
+        const select = els.speakerSelect;
+        select.innerHTML = "";
+
+        const emptyOpt = document.createElement("option");
+        emptyOpt.value = "";
+        emptyOpt.textContent = "— Select a Sonos / Music Assistant speaker —";
+        select.appendChild(emptyOpt);
+
+        if (data.error) {
+          showBanner(els.speakerFeedback, data.error, "error");
+        } else {
+          hideBanner(els.speakerFeedback);
+        }
+
+        const groups = {
+          music_assistant: "Music Assistant Players",
+          sonos: "Sonos Speakers",
+          other: "Other Media Players",
+        };
+
+        for (const [hint, label] of Object.entries(groups)) {
+          const items = (data.speakers || []).filter((s) => s.source_hint === hint);
+          if (!items.length) continue;
+          const groupEl = document.createElement("optgroup");
+          groupEl.label = label;
+          for (const s of items) {
+            const opt = document.createElement("option");
+            opt.value = s.entity_id;
+            opt.textContent = `${s.friendly_name} (${s.entity_id}) — ${s.state}`;
+            groupEl.appendChild(opt);
+          }
+          select.appendChild(groupEl);
+        }
+
+        select.value = selectedId || data.target_entity_id || "";
+      } catch (err) {
+        showBanner(els.speakerFeedback, "Could not load speakers: " + err.message, "error");
+      }
+    }
+
+    async function loadStatus() {
+      try {
+        const res = await fetch("api/status");
+        const data = await res.json();
+
+        els.title.textContent = data.device_name || "Cast-to-Sonos Sink";
+        els.subtitle.textContent = `${data.model_name} · ID ${data.device_id.slice(0, 12)}… · Port ${data.cast_port}`;
+
+        els.castBadge.textContent = data.cast_running ? `Cast: Listening (${data.active_clients})` : "Cast: Stopped";
+        els.castBadge.className = "badge " + (data.cast_running ? "ok" : "err");
+
+        els.mdnsBadge.textContent = data.mdns_running ? `mDNS: ${data.mdns_ip}` : "mDNS: Off";
+        els.mdnsBadge.className = "badge " + (data.mdns_running ? "ok" : "warn");
+
+        const isByo = data.cert && data.cert.mode === "byo";
+        els.certBadge.textContent = isByo ? "Cert: BYO" : "Cert: Dev Self-Signed";
+        els.certBadge.className = "badge " + (isByo ? "ok" : "warn");
+
+        els.receiverMeta.innerHTML = "";
+        els.receiverMeta.appendChild(metaCard("Certificate CN", data.cert.common_name));
+        els.receiverMeta.appendChild(metaCard("Issuer", data.cert.issuer));
+        els.receiverMeta.appendChild(metaCard("Expires", data.cert.not_after.slice(0, 10)));
+        els.receiverMeta.appendChild(metaCard("Intermediates", String(data.cert.intermediates)));
+        els.receiverMeta.appendChild(
+          metaCard("Active Cast Session", data.active_session ? data.active_session.player_state : "None")
+        );
+        els.receiverMeta.appendChild(
+          metaCard("Active Track", (data.active_session && data.active_session.current_title) || "—")
+        );
+
+        if (!isByo) {
+          showBanner(
+            els.certBanner,
+            "Running with a self-signed dev certificate. Stock Android Cast apps will reject this certificate. Configure cert_path and key_path with a Google-signed Chromecast certificate/key for stock Android senders, or test with scripts/dev_sender.py.",
+            ""
+          );
+        } else {
+          hideBanner(els.certBanner);
+        }
+
+        els.speakerMeta.innerHTML = "";
+        if (data.target_state) {
+          const t = data.target_state;
+          els.speakerMeta.appendChild(metaCard("Selected", t.friendly_name));
+          els.speakerMeta.appendChild(metaCard("State", t.state));
+          els.speakerMeta.appendChild(metaCard("Volume", `${Math.round((t.volume_level || 0) * 100)}%${t.is_volume_muted ? " (muted)" : ""}`));
+          els.speakerMeta.appendChild(metaCard("Now Playing", t.media_title || "—"));
+        } else if (data.target_entity_id) {
+          els.speakerMeta.appendChild(metaCard("Selected", data.target_entity_id));
+          els.speakerMeta.appendChild(metaCard("State", data.ha_error || "Unavailable"));
+        }
+
+        const events = (data.events || []).slice().reverse();
+        if (!events.length) {
+          els.eventLog.textContent = "No events yet.";
+        } else {
+          els.eventLog.innerHTML = "";
+          for (const ev of events) {
+            const line = document.createElement("div");
+            line.className = "log-line " + (ev.level || "info");
+            line.textContent = `[${ev.time}] ${ev.level.toUpperCase()} ${ev.message}`;
+            els.eventLog.appendChild(line);
+          }
+        }
+
+        return data.target_entity_id || "";
+      } catch (err) {
+        els.subtitle.textContent = "Error fetching status: " + err.message;
+        return "";
+      }
+    }
+
+    els.saveBtn.addEventListener("click", async () => {
+      const entityId = els.speakerSelect.value;
+      const res = await fetch("api/target", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ entity_id: entityId }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(els.speakerFeedback, data.error || "Save failed", "error");
+        return;
+      }
+      showBanner(els.speakerFeedback, `Saved target: ${data.target_entity_id || "(none)"}`, "ok");
+      await loadStatus();
+    });
+
+    els.refreshBtn.addEventListener("click", async () => {
+      const targetId = await loadStatus();
+      await loadSpeakers(targetId);
+    });
+
+    els.stopBtn.addEventListener("click", async () => {
+      const res = await fetch("api/stop", { method: "POST" });
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(els.speakerFeedback, data.error || "Stop failed", "error");
+        return;
+      }
+      showBanner(els.speakerFeedback, `Stopped ${data.entity_id}`, "ok");
+      await loadStatus();
+    });
+
+    els.testBtn.addEventListener("click", async () => {
+      const url = els.testUrl.value.trim();
+      const title = els.testTitle.value.trim() || "Test Stream";
+      const res = await fetch("api/test-stream", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url, title }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        showBanner(els.testFeedback, data.error || "Failed to start test stream", "error");
+        return;
+      }
+      showBanner(els.testFeedback, `Streaming to ${data.entity_id}`, "ok");
+      await loadStatus();
+    });
+
+    (async () => {
+      const targetId = await loadStatus();
+      await loadSpeakers(targetId);
+      setInterval(loadStatus, 4000);
+    })();
+  </script>
+</body>
+</html>
